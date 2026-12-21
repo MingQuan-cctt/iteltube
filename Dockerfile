@@ -4,7 +4,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     ca-certificates \
     curl \
+    unzip \
  && rm -rf /var/lib/apt/lists/* \
+ && curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh \
  && pip install --no-cache-dir -U yt-dlp
 
 WORKDIR /app
