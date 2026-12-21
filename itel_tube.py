@@ -506,20 +506,35 @@ class ItelTubeHandler(http.server.BaseHTTPRequestHandler):
             url = f"https://www.youtube.com/watch?v={vid}"
             try:
                 if fmt == "mp3":
-                    subprocess.run(
-                        ytdlp_base_cmd() + ["-f", "bestaudio", "-x", "--audio-format", "mp3",
-                         "--audio-quality", "64K", "--ffmpeg-location", os.path.dirname(ffmpeg) or ".",
-                         "-o", str(out_path), url],
-                        check=True, timeout=180
+                    r = subprocess.run(
+                        ytdlp_base_cmd() + [
+                            "--no-playlist",
+                            "--extractor-args", "youtube:player_client=android_vr,android,web",
+                            "-f", "bestaudio/best", "-x", "--audio-format", "mp3",
+                            "--audio-quality", "64K",
+                            "--ffmpeg-location", os.path.dirname(ffmpeg) or ".",
+                            "-o", str(out_path), url,
+                        ],
+                        capture_output=True, text=True, timeout=180, encoding="utf-8", errors="replace"
                     )
+                    if r.returncode != 0:
+                        detail = (r.stderr or r.stdout or "Unknown error").strip()[-400:]
+                        raise RuntimeError(detail)
                 else:
                     if raw_path.exists():
                         raw_path.unlink()
-                    subprocess.run(
-                        ytdlp_base_cmd() + ["-f", "worst[height>=240][ext=mp4]/worst[ext=mp4]/worst",
-                         "-o", str(raw_path), url],
-                        check=True, timeout=180
+                    r = subprocess.run(
+                        ytdlp_base_cmd() + [
+                            "--no-playlist",
+                            "--extractor-args", "youtube:player_client=android_vr,android,web",
+                            "-f", "18/best[height<=360][ext=mp4]/best[height<=480]/worst[height>=240]/best",
+                            "-o", str(raw_path), url,
+                        ],
+                        capture_output=True, text=True, timeout=180, encoding="utf-8", errors="replace"
                     )
+                    if r.returncode != 0:
+                        detail = (r.stderr or r.stdout or "Unknown error").strip()[-400:]
+                        raise RuntimeError(detail)
                     if fmt == "3gp":
                         cmd = [
                             ffmpeg, "-y", "-i", str(raw_path),
@@ -536,11 +551,19 @@ class ItelTubeHandler(http.server.BaseHTTPRequestHandler):
                             "-c:a", "aac", "-ar", "44100", "-ac", "1", "-b:a", "64k",
                             "-movflags", "+faststart", str(out_path)
                         ]
-                    subprocess.run(cmd, check=True, timeout=180)
+                    rf = subprocess.run(cmd, capture_output=True, text=True, timeout=180, encoding="utf-8", errors="replace")
+                    if rf.returncode != 0:
+                        detail = (rf.stderr or rf.stdout or "ffmpeg error").strip()[-400:]
+                        raise RuntimeError(detail)
                     if raw_path.exists():
                         raw_path.unlink()
             except Exception as e:
-                self.send_html("Loi tai", self.search_form_html() + f"<div class='box'>Khong chuyen doi duoc video: {html.escape(str(e))}</div>", 500)
+                self.send_html(
+                    "Loi tai",
+                    self.search_form_html()
+                    + f"<div class='box'><b>Khong chuyen doi duoc video:</b><br><pre style='white-space:pre-wrap;font-size:11px;'>{html.escape(str(e))}</pre></div>",
+                    500
+                )
                 return
 
         mime = {"3gp": "video/3gpp", "mp4": "video/mp4", "mp3": "audio/mpeg"}[fmt]
